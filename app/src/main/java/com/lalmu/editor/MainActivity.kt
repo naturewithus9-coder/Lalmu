@@ -2,6 +2,7 @@ package com.lalmu.editor
 
 import android.net.Uri
 import android.os.Bundle
+import android.media.MediaMetadataRetriever
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -22,7 +23,8 @@ class MainActivity : ComponentActivity() {
 @Composable fun Lalmu() {
  var screen by remember { mutableStateOf("Home") }
  var video by remember { mutableStateOf<Uri?>(null) }
- val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) video = uri }
+ var duration by remember { mutableLongStateOf(0L) }
+ val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) { video = uri; val retriever = MediaMetadataRetriever(); try { retriever.setDataSource(this, uri); duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L } catch (_: Exception) { duration = 0L } finally { retriever.release() } } }
  MaterialTheme(colorScheme = darkColorScheme()) {
   Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
    Text("Lalmu", style = MaterialTheme.typography.headlineLarge)
@@ -37,7 +39,7 @@ class MainActivity : ComponentActivity() {
      Button(onClick = { picker.launch("video/*") }) { Text("Import video") }
      video?.let { VideoPreview(it) }
      if (screen == "AI Editor") Text("AI planning and approval: not implemented yet.")
-     if (screen == "Manual Editor") Text("Timeline and trimming: not implemented yet.")
+     if (screen == "Manual Editor" && duration > 0) Timeline(duration)
     } else Text("Coming in a future phase.")
    }
   }
