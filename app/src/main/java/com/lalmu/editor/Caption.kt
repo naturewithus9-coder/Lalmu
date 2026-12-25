@@ -10,14 +10,14 @@ import androidx.media3.common.Effect
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BitmapOverlay
 import androidx.media3.effect.OverlayEffect
+import androidx.media3.effect.TextureOverlay
 import androidx.media3.transformer.Effects
-import com.google.common.collect.ImmutableList
 
 data class Caption(val text: String, val startMs: Long, val endMs: Long, val size: Float = 48f, val color: Int = Color.WHITE, val bold: Boolean = true)
 
 @OptIn(UnstableApi::class)
 fun captionEffects(captions: List<Caption>, clipOffset: Long): Effects {
- val overlays = captions.filter { it.text.isNotBlank() }.map { caption ->
+ val overlays: List<TextureOverlay> = captions.filter { it.text.isNotBlank() }.map { caption ->
   val bitmap = Bitmap.createBitmap(1024, 256, Bitmap.Config.ARGB_8888)
   val canvas = Canvas(bitmap)
   val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -39,5 +39,5 @@ fun captionEffects(captions: List<Caption>, clipOffset: Long): Effects {
    }
   }
  }
- return Effects(emptyList(), if (overlays.isEmpty()) emptyList() else listOf(OverlayEffect(ImmutableList.copyOf(overlays))))
+ return Effects(emptyList(), if (overlays.isEmpty()) emptyList() else listOf(OverlayEffect(overlays.toMutableList())))
 }
