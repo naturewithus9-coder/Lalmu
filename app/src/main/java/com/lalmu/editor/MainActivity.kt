@@ -28,6 +28,8 @@ class MainActivity : ComponentActivity() {
 }
 @Composable fun Lalmu() {
  val scope = rememberCoroutineScope()
+ var provider by remember { mutableStateOf("Free offline") }
+ var chatReply by remember { mutableStateOf("") }
  var apiKey by remember { mutableStateOf("") }
  var model by remember { mutableStateOf("gemini-2.5-flash") }
  var goal by remember { mutableStateOf("") }
@@ -75,19 +77,42 @@ class MainActivity : ComponentActivity() {
      if (screen == "AI Editor") {
       Text("AI editing plan · metadata only")
       Text("Video/audio is not uploaded. Suggestions are not scene detection or speech transcription.")
+      Text("Provider")
+      listOf("Free offline", "ChatGPT Free (manual)", "Gemini API").forEach { option ->
+       FilterChip(selected = provider == option, onClick = { provider = option; plan = null; aiStatus = "" }, label = { Text(option) })
+      }
+      if (provider == "ChatGPT Free (manual)") {
+       Text("Copy prompt, paste it into ChatGPT Free, then paste its JSON reply here. No video or audio is sent.")
+       Button(enabled = duration > 0 && goal.isNotBlank(), onClick = {
+        val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Lalmu AI prompt", AiPlanner.chatPrompt(duration, goal)))
+        aiStatus = "Prompt copied. Open ChatGPT and paste it."
+       }) { Text("Copy ChatGPT prompt") }
+       OutlinedButton(onClick = {
+        try { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse("https://chatgpt.com/"))) }
+        catch (e: Exception) { aiStatus = "Could not open browser" }
+       }) { Text("Open ChatGPT Free") }
+       OutlinedTextField(value = chatReply, onValueChange = { chatReply = it; plan = null }, label = { Text("Paste ChatGPT JSON reply") }, modifier = Modifier.fillMaxWidth())
+       Button(enabled = chatReply.isNotBlank() && duration > 0 && goal.isNotBlank(), onClick = {
+        runCatching { AiPlanner.parseChat(chatReply) }.onSuccess { plan = it; aiStatus = "Review before approval" }.onFailure { aiStatus = "Invalid JSON: ${it.message}" }
+       }) { Text("Import ChatGPT plan") }
+      }
+      if (provider == "Gemini API") {
       OutlinedTextField(value = apiKey, onValueChange = { apiKey = it }, label = { Text("Gemini API key") }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
       OutlinedTextField(value = model, onValueChange = { model = it; plan = null }, label = { Text("Model") }, modifier = Modifier.fillMaxWidth())
+      }
       OutlinedTextField(value = goal, onValueChange = { goal = it; plan = null }, label = { Text("Editing goal") }, modifier = Modifier.fillMaxWidth())
-      Button(enabled = duration > 0 && goal.isNotBlank() && apiKey.isNotBlank() && !busy, onClick = {
+      Button(enabled = duration > 0 && goal.isNotBlank() && (provider == "Free offline" || (provider == "Gemini API" && apiKey.isNotBlank())) && !busy, onClick = {
        val source = video
        val d = duration
        val instruction = goal
        val key = apiKey
        val selectedModel = model
+       val selectedProvider = provider
        busy = true; plan = null; aiStatus = "Generating…"
        scope.launch {
-        val outcome = runCatching { withContext(Dispatchers.IO) { AiPlanner.plan(key, selectedModel, d, instruction) } }
-        if (video == source && goal == instruction) {
+        val outcome = runCatching { withContext(Dispatchers.IO) { if (selectedProvider == "Free offline") AiPlanner.freePlan(d, instruction) else AiPlanner.plan(key, selectedModel, d, instruction) } }
+        if (video == source && goal == instruction && provider == selectedProvider) {
          outcome.onSuccess { plan = it; aiStatus = "Review before approval" }.onFailure { aiStatus = it.message ?: "Planning failed" }
         } else { aiStatus = "Project changed; generate a new plan" }
         busy = false
