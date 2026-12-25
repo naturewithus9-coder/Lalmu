@@ -14,8 +14,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +27,7 @@ class MainActivity : ComponentActivity() {
  override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { Lalmu() } }
 }
 @Composable fun Lalmu() {
- val lifecycleOwner = LocalLifecycleOwner.current
+ val scope = rememberCoroutineScope()
  var apiKey by remember { mutableStateOf("") }
  var model by remember { mutableStateOf("gemini-2.5-flash") }
  var goal by remember { mutableStateOf("") }
@@ -78,7 +76,7 @@ class MainActivity : ComponentActivity() {
       Text("AI editing plan · metadata only")
       Text("Video/audio is not uploaded. Suggestions are not scene detection or speech transcription.")
       OutlinedTextField(value = apiKey, onValueChange = { apiKey = it }, label = { Text("Gemini API key") }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-      OutlinedTextField(value = model, onValueChange = { model = it }, label = { Text("Model") }, modifier = Modifier.fillMaxWidth())
+      OutlinedTextField(value = model, onValueChange = { model = it; plan = null }, label = { Text("Model") }, modifier = Modifier.fillMaxWidth())
       OutlinedTextField(value = goal, onValueChange = { goal = it; plan = null }, label = { Text("Editing goal") }, modifier = Modifier.fillMaxWidth())
       Button(enabled = duration > 0 && goal.isNotBlank() && apiKey.isNotBlank() && !busy, onClick = {
        val source = video
@@ -87,7 +85,7 @@ class MainActivity : ComponentActivity() {
        val key = apiKey
        val selectedModel = model
        busy = true; plan = null; aiStatus = "Generating…"
-       lifecycleOwner.lifecycleScope.launch {
+       scope.launch {
         val outcome = runCatching { withContext(Dispatchers.IO) { AiPlanner.plan(key, selectedModel, d, instruction) } }
         if (video == source && goal == instruction) {
          outcome.onSuccess { plan = it; aiStatus = "Review before approval" }.onFailure { aiStatus = it.message ?: "Planning failed" }
