@@ -14,8 +14,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Use Android SDK preinstalled on GitHub runner
-        run: sdkmanager --version
+      - name: Locate Android SDK command line tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          test -d "$SDK_ROOT/cmdline-tools/latest/bin" || { echo 'Android command-line tools missing'; exit 1; }
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --version
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.10.2'
