@@ -60,7 +60,7 @@ class MainActivity : ComponentActivity() {
  }
  val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) { audio = uri; result = null } }
  val voicePicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { response -> response.data?.data?.let { audio = it; result = null } }
- val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) { plan = null; aiStatus = ""; captions = emptyList(); video = uri; val retriever = MediaMetadataRetriever(); try { retriever.setDataSource(this, uri); duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L } catch (_: Exception) { duration = 0L } finally { retriever.release(); clips = if (duration > 0) listOf(Clip(1, 0, duration)) else emptyList(); result = null } } }
+ val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) { plan = null; aiStatus = ""; captions = emptyList(); video = uri; val retriever = MediaMetadataRetriever(); try { retriever.setDataSource(context, uri); duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L } catch (_: Exception) { duration = 0L } finally { retriever.release(); clips = if (duration > 0) listOf(Clip(1, 0, duration)) else emptyList(); result = null } } }
  MaterialTheme(colorScheme = darkColorScheme()) {
   Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
    Text("Lalmu", style = MaterialTheme.typography.headlineLarge)
