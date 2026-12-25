@@ -14,7 +14,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      - name: Use Android SDK preinstalled on GitHub runner
+        run: sdkmanager --version
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.10.2'
