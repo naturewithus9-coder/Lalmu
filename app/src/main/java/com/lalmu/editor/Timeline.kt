@@ -18,8 +18,7 @@ fun splitClip(clips: List<Clip>, id: Long, at: Long): List<Clip> {
  val nextId = (clips.maxOfOrNull { it.id } ?: 0L) + 1
  return clips.flatMap { if (it.id == id) listOf(c.copy(endMs = at), Clip(nextId, at, c.endMs)) else listOf(it) }
 }
-@Composable fun Timeline(durationMs: Long) {
- var clips by remember(durationMs) { mutableStateOf(if (durationMs > 0) listOf(Clip(1, 0, durationMs)) else emptyList()) }
+@Composable fun Timeline(durationMs: Long, clips: List<Clip>, onClipsChange: (List<Clip>) -> Unit) {
  var selected by remember { mutableLongStateOf(1) }
  var cursor by remember(durationMs) { mutableLongStateOf(durationMs / 2) }
  val clip = clips.find { it.id == selected }
@@ -32,14 +31,14 @@ fun splitClip(clips: List<Clip>, id: Long, at: Long): List<Clip> {
  Text("Split position: ${cursor / 1000}s")
  if (durationMs > 0) Slider(value = cursor.toFloat(), onValueChange = { cursor = it.toLong() }, valueRange = 0f..durationMs.toFloat())
  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-  Button(onClick = { clips = splitClip(clips, selected, cursor) }, enabled = clip != null) { Text("Split") }
-  OutlinedButton(onClick = { clips = clips.filterNot { it.id == selected } }, enabled = clip != null) { Text("Remove") }
+  Button(onClick = { onClipsChange(splitClip(clips, selected, cursor)) }, enabled = clip != null) { Text("Split") }
+  OutlinedButton(onClick = { onClipsChange(clips.filterNot { it.id == selected }) }, enabled = clip != null) { Text("Remove") }
  }
  clip?.let { c ->
   Text("Trim selected clip start: ${c.startMs / 1000}s")
-  if (c.endMs > 0) Slider(value = c.startMs.toFloat(), onValueChange = { clips = clips.map { if (it.id == c.id) it.copy(startMs = it.startMs.coerceAtMost(c.endMs - 1)) else it } }, valueRange = 0f..c.endMs.toFloat())
+  if (c.endMs > 0) Slider(value = c.startMs.toFloat(), onValueChange = { onClipsChange(clips.map { if (it.id == c.id) it.copy(startMs = it.startMs.coerceAtMost(c.endMs - 1)) else it }) }, valueRange = 0f..c.endMs.toFloat())
   Text("Trim selected clip end: ${c.endMs / 1000}s")
-  if (c.endMs > 0) Slider(value = c.endMs.toFloat(), onValueChange = { clips = clips.map { if (it.id == c.id) it.copy(endMs = it.endMs.coerceAtLeast(c.startMs + 1)) else it } }, valueRange = 0f..durationMs.toFloat())
+  if (c.endMs > 0) Slider(value = c.endMs.toFloat(), onValueChange = { onClipsChange(clips.map { if (it.id == c.id) it.copy(endMs = it.endMs.coerceAtLeast(c.startMs + 1)) else it }) }, valueRange = 0f..durationMs.toFloat())
  }
  Text("Edit plan only. Preview and export do not yet apply these changes.", style = MaterialTheme.typography.bodySmall)
 }
