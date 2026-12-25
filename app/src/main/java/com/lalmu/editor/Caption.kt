@@ -32,7 +32,7 @@ fun captionEffects(captions: List<Caption>, clipOffset: Long): Effects {
   val first = 128f - (lines.size - 1) * step / 2f - (paint.ascent() + paint.descent()) / 2f
   lines.forEachIndexed { i, line -> canvas.drawText(line, 512f, first + i * step, paint) }
   object : BitmapOverlay() {
-   private val transparent = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+   private val transparent = Bitmap.createBitmap(1024, 256, Bitmap.Config.ARGB_8888)
    override fun getBitmap(presentationTimeUs: Long): Bitmap {
     val globalMs = clipOffset + presentationTimeUs / 1000
     return if (globalMs >= caption.startMs && globalMs < caption.endMs) bitmap else transparent
