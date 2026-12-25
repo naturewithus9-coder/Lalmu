@@ -8,6 +8,20 @@ import java.net.URL
 data class AiPlan(val summary: String, val suggestions: List<String>, val captionDraft: String)
 
 object AiPlanner {
+ data class CutSuggestion(val startMs: Long, val endMs: Long)
+ fun silenceCuts(samples: ShortArray, sampleRate: Int, threshold: Int = 500, windowMs: Int = 1000): List<CutSuggestion> {
+  require(sampleRate > 0 && threshold in 0..32767 && windowMs > 0)
+  val window = (sampleRate.toLong() * windowMs / 1000).coerceIn(1, Int.MAX_VALUE.toLong()).toInt()
+  val cuts = mutableListOf<CutSuggestion>()
+  var i = 0
+  while (i + window <= samples.size) {
+   var peak = 0
+   for (j in i until i + window) peak = maxOf(peak, kotlin.math.abs(samples[j].toInt()))
+   if (peak < threshold) cuts.add(CutSuggestion(i.toLong() * 1000 / sampleRate, (i + window).toLong() * 1000 / sampleRate))
+   i += window
+  }
+  return cuts
+ }
  fun freePlan(durationMs: Long, instruction: String): AiPlan {
   require(durationMs > 0 && instruction.isNotBlank())
   val seconds = durationMs / 1000.0
