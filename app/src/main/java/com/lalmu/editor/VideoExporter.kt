@@ -35,9 +35,16 @@ class VideoExporter(private val context: Context) {
   val videoSequence = EditedMediaItemSequence(items)
   val composition = if (audio == null) Composition.Builder(videoSequence).build() else {
    val total = clips.sumOf { it.endMs - it.startMs }
-   val audioItem = MediaItem.Builder().setUri(audio).setClippingConfiguration(
-    MediaItem.ClippingConfiguration.Builder().setEndPositionMs(total).build()
-   ).build()
+   val retriever = android.media.MediaMetadataRetriever()
+   val audioDuration = try {
+    retriever.setDataSource(context, audio)
+    retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+   } catch (_: Exception) { null } finally { retriever.release() }
+   val audioBuilder = MediaItem.Builder().setUri(audio)
+   if (audioDuration != null && audioDuration > total) {
+    audioBuilder.setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setEndPositionMs(total).build())
+   }
+   val audioItem = audioBuilder.build()
    val track = EditedMediaItemSequence(listOf(EditedMediaItem.Builder(audioItem).setRemoveVideo(true).build()))
    Composition.Builder(videoSequence, track).build()
   }
