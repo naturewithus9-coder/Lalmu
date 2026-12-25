@@ -24,7 +24,17 @@ class MainActivity : ComponentActivity() {
  var screen by remember { mutableStateOf("Home") }
  var video by remember { mutableStateOf<Uri?>(null) }
  var duration by remember { mutableLongStateOf(0L) }
- val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) { video = uri; val retriever = MediaMetadataRetriever(); try { retriever.setDataSource(this, uri); duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L } catch (_: Exception) { duration = 0L } finally { retriever.release() } } }
+ var clips by remember { mutableStateOf<List<Clip>>(emptyList()) }
+ var result by remember { mutableStateOf<Uri?>(null) }
+ var status by remember { mutableStateOf("") }
+ var progress by remember { mutableIntStateOf(-1) }
+ val context = androidx.compose.ui.platform.LocalContext.current
+ val exporter = remember { VideoExporter(context) }
+ DisposableEffect(exporter) { onDispose { exporter.cancel() } }
+ val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/mp4")) { dest ->
+  if (dest != null) try { result?.let { src -> context.contentResolver.openOutputStream(dest)?.use { out -> java.io.File(src.path!!).inputStream().use { it.copyTo(out) } } }; status = "Saved" } catch (e: Exception) { status = e.message ?: "Save failed" }
+ }
+ val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) { video = uri; val retriever = MediaMetadataRetriever(); try { retriever.setDataSource(this, uri); duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L } catch (_: Exception) { duration = 0L } finally { retriever.release(); clips = if (duration > 0) listOf(Clip(1, 0, duration)) else emptyList(); result = null } } }
  MaterialTheme(colorScheme = darkColorScheme()) {
   Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
    Text("Lalmu", style = MaterialTheme.typography.headlineLarge)
@@ -39,7 +49,13 @@ class MainActivity : ComponentActivity() {
      Button(onClick = { picker.launch("video/*") }) { Text("Import video") }
      video?.let { VideoPreview(it) }
      if (screen == "AI Editor") Text("AI planning and approval: not implemented yet.")
-     if (screen == "Manual Editor" && duration > 0) Timeline(duration)
+     if (screen == "Manual Editor" && duration > 0) {
+      Timeline(duration, clips) { clips = it; result = null }
+      Button(onClick = { progress = 0; status = "Exporting"; exporter.export(video!!, clips, { progress = it }, { file, error -> progress = -1; status = error ?: "Export ready"; result = file?.let { Uri.fromFile(it) } }) }, enabled = clips.isNotEmpty() && progress < 0) { Text("Export MP4") }
+      if (progress >= 0) { Text("Rendering ${progress}%"); Button(onClick = { exporter.cancel(); progress = -1; status = "Cancelled" }) { Text("Cancel") } }
+      if (status.isNotEmpty()) Text(status)
+      result?.let { VideoPreview(it); Button(onClick = { save.launch("Lalmu.mp4") }) { Text("Save MP4") } }
+     }
     } else Text("Coming in a future phase.")
    }
   }
