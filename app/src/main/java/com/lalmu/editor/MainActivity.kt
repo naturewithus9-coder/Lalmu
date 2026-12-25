@@ -25,6 +25,8 @@ class MainActivity : ComponentActivity() {
  var video by remember { mutableStateOf<Uri?>(null) }
  var duration by remember { mutableLongStateOf(0L) }
  var clips by remember { mutableStateOf<List<Clip>>(emptyList()) }
+ var audio by remember { mutableStateOf<Uri?>(null) }
+ var mute by remember { mutableStateOf(false) }
  var result by remember { mutableStateOf<Uri?>(null) }
  var status by remember { mutableStateOf("") }
  var progress by remember { mutableIntStateOf(-1) }
@@ -34,6 +36,8 @@ class MainActivity : ComponentActivity() {
  val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/mp4")) { dest ->
   if (dest != null) try { result?.let { src -> context.contentResolver.openOutputStream(dest)?.use { out -> java.io.File(src.path!!).inputStream().use { it.copyTo(out) } } }; status = "Saved" } catch (e: Exception) { status = e.message ?: "Save failed" }
  }
+ val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) { audio = uri; result = null } }
+ val voicePicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { response -> response.data?.data?.let { audio = it; result = null } }
  val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) { video = uri; val retriever = MediaMetadataRetriever(); try { retriever.setDataSource(this, uri); duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L } catch (_: Exception) { duration = 0L } finally { retriever.release(); clips = if (duration > 0) listOf(Clip(1, 0, duration)) else emptyList(); result = null } } }
  MaterialTheme(colorScheme = darkColorScheme()) {
   Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -51,7 +55,13 @@ class MainActivity : ComponentActivity() {
      if (screen == "AI Editor") Text("AI planning and approval: not implemented yet.")
      if (screen == "Manual Editor" && duration > 0) {
       Timeline(duration, clips) { clips = it; result = null }
-      Button(onClick = { progress = 0; status = "Exporting"; exporter.export(video!!, clips, { progress = it }, { file, error -> progress = -1; status = error ?: "Export ready"; result = file?.let { Uri.fromFile(it) } }) }, enabled = clips.isNotEmpty() && progress < 0) { Text("Export MP4") }
+      Text("Audio / Music")
+      Button(onClick = { audioPicker.launch("audio/*") }) { Text("Import music") }
+      Button(onClick = { try { voicePicker.launch(android.content.Intent(android.provider.MediaStore.Audio.Media.RECORD_SOUND_ACTION)) } catch (e: Exception) { status = "No voice recorder available: ${e.message}" } }) { Text("Record voice-over") }
+      Text(if (audio == null) "No added audio" else "Audio selected")
+      Button(onClick = { audio = null; result = null }) { Text("Remove added audio") }
+      Row { Checkbox(checked = mute, onCheckedChange = { mute = it; result = null }); Text("Mute original video") }
+      Button(onClick = { progress = 0; status = "Exporting"; exporter.export(video!!, clips, audio, mute, { progress = it }, { file, error -> progress = -1; status = error ?: "Export ready"; result = file?.let { Uri.fromFile(it) } }) }, enabled = clips.isNotEmpty() && progress < 0) { Text("Export MP4") }
       if (progress >= 0) { Text("Rendering ${progress}%"); Button(onClick = { exporter.cancel(); progress = -1; status = "Cancelled" }) { Text("Cancel") } }
       if (status.isNotEmpty()) Text(status)
       result?.let { VideoPreview(it); Button(onClick = { save.launch("Lalmu.mp4") }) { Text("Save MP4") } }
