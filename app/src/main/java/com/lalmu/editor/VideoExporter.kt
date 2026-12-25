@@ -22,15 +22,18 @@ class VideoExporter(private val context: Context) {
  private var transformer: Transformer? = null
  private var poll: Runnable? = null
  fun cancel() { poll?.let { handler.removeCallbacks(it) }; transformer?.cancel(); transformer = null }
- fun export(uri: Uri, clips: List<Clip>, audio: Uri?, mute: Boolean, progress: (Int) -> Unit, complete: (File?, String?) -> Unit) {
+ fun export(uri: Uri, clips: List<Clip>, audio: Uri?, mute: Boolean, captions: List<Caption>, progress: (Int) -> Unit, complete: (File?, String?) -> Unit) {
   cancel()
   if (clips.isEmpty() || clips.any { it.startMs < 0 || it.endMs <= it.startMs }) { complete(null, "Invalid or empty edit plan"); return }
   val output = File(context.cacheDir, "lalmu-${System.currentTimeMillis()}.mp4")
+  var offset = 0L
   val items = clips.map { clip ->
    val media = MediaItem.Builder().setUri(uri).setClippingConfiguration(
     MediaItem.ClippingConfiguration.Builder().setStartPositionMs(clip.startMs).setEndPositionMs(clip.endMs).build()
    ).build()
-   EditedMediaItem.Builder(media).setRemoveAudio(mute).build()
+   val effects = captionEffects(captions, offset)
+   offset += clip.duration
+   EditedMediaItem.Builder(media).setRemoveAudio(mute).setEffects(effects).build()
   }
   val videoSequence = EditedMediaItemSequence(items)
   val composition = if (audio == null) Composition.Builder(videoSequence).build() else {
