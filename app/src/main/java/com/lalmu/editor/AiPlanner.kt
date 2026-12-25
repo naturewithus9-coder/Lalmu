@@ -8,6 +8,20 @@ import java.net.URL
 data class AiPlan(val summary: String, val suggestions: List<String>, val captionDraft: String)
 
 object AiPlanner {
+ fun freePlan(durationMs: Long, instruction: String): AiPlan {
+  require(durationMs > 0 && instruction.isNotBlank())
+  val seconds = durationMs / 1000.0
+  return AiPlan("निःशुल्क स्थानीय सम्पादन योजना", listOf("अनावश्यक भाग आफैं preview गरेर काट्नुहोस्।", "भिडियो अवधि: $seconds सेकेन्ड।", "सुरुमा छोटो शीर्षक राख्नुहोस्।", "संगीत र subtitle जाँचेर export गर्नुहोस्।"), instruction.take(80))
+ }
+ fun chatPrompt(durationMs: Long, instruction: String): String =
+  "You are a Nepali video editing assistant. Video duration: $durationMs milliseconds. Goal: $instruction. Metadata only; no video/audio/transcript. Never invent scenes or speech. Reply ONLY JSON: {\"summary\":\"...\",\"suggestions\":[\"...\"],\"captionDraft\":\"short Nepali title, not transcript\"}"
+ fun parseChat(raw: String): AiPlan {
+  val clean = raw.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+  require(clean.length <= 16000) { "Response too long" }
+  val obj = JSONObject(clean)
+  val list = obj.optJSONArray("suggestions") ?: JSONArray()
+  return AiPlan(obj.getString("summary").take(1000), (0 until minOf(list.length(), 12)).map { list.getString(it).take(500) }, obj.optString("captionDraft").take(200))
+ }
  fun plan(key: String, model: String, durationMs: Long, instruction: String): AiPlan {
   require(key.isNotBlank() && model.matches(Regex("[A-Za-z0-9._-]+"))) { "Enter API key and valid model name" }
   require(durationMs > 0 && instruction.isNotBlank()) { "Import a video and enter your editing goal" }
