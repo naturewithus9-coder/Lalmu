@@ -13,6 +13,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
@@ -23,6 +29,13 @@ class MainActivity : ComponentActivity() {
  override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { Lalmu() } }
 }
 @Composable fun Lalmu() {
+ val lifecycleOwner = LocalLifecycleOwner.current
+ var apiKey by remember { mutableStateOf("") }
+ var model by remember { mutableStateOf("gemini-2.5-flash") }
+ var goal by remember { mutableStateOf("") }
+ var plan by remember { mutableStateOf<AiPlan?>(null) }
+ var aiStatus by remember { mutableStateOf("") }
+ var busy by remember { mutableStateOf(false) }
  var screen by remember { mutableStateOf("Home") }
  var video by remember { mutableStateOf<Uri?>(null) }
  var duration by remember { mutableLongStateOf(0L) }
@@ -47,7 +60,7 @@ class MainActivity : ComponentActivity() {
  }
  val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) { audio = uri; result = null } }
  val voicePicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { response -> response.data?.data?.let { audio = it; result = null } }
- val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) { video = uri; val retriever = MediaMetadataRetriever(); try { retriever.setDataSource(this, uri); duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L } catch (_: Exception) { duration = 0L } finally { retriever.release(); clips = if (duration > 0) listOf(Clip(1, 0, duration)) else emptyList(); result = null } } }
+ val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) { plan = null; aiStatus = ""; captions = emptyList(); video = uri; val retriever = MediaMetadataRetriever(); try { retriever.setDataSource(this, uri); duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L } catch (_: Exception) { duration = 0L } finally { retriever.release(); clips = if (duration > 0) listOf(Clip(1, 0, duration)) else emptyList(); result = null } } }
  MaterialTheme(colorScheme = darkColorScheme()) {
   Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
    Text("Lalmu", style = MaterialTheme.typography.headlineLarge)
@@ -61,7 +74,45 @@ class MainActivity : ComponentActivity() {
     if (screen == "New Project" || screen == "AI Editor" || screen == "Manual Editor") {
      Button(onClick = { picker.launch("video/*") }) { Text("Import video") }
      video?.let { VideoPreview(it) }
-     if (screen == "AI Editor") Text("AI planning and approval: not implemented yet.")
+     if (screen == "AI Editor") {
+      Text("AI editing plan · metadata only")
+      Text("Video/audio is not uploaded. Suggestions are not scene detection or speech transcription.")
+      OutlinedTextField(value = apiKey, onValueChange = { apiKey = it }, label = { Text("Gemini API key") }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+      OutlinedTextField(value = model, onValueChange = { model = it }, label = { Text("Model") }, modifier = Modifier.fillMaxWidth())
+      OutlinedTextField(value = goal, onValueChange = { goal = it; plan = null }, label = { Text("Editing goal") }, modifier = Modifier.fillMaxWidth())
+      Button(enabled = duration > 0 && goal.isNotBlank() && apiKey.isNotBlank() && !busy, onClick = {
+       val source = video
+       val d = duration
+       val instruction = goal
+       val key = apiKey
+       val selectedModel = model
+       busy = true; plan = null; aiStatus = "Generating…"
+       lifecycleOwner.lifecycleScope.launch {
+        val outcome = runCatching { withContext(Dispatchers.IO) { AiPlanner.plan(key, selectedModel, d, instruction) } }
+        if (video == source && goal == instruction) {
+         outcome.onSuccess { plan = it; aiStatus = "Review before approval" }.onFailure { aiStatus = it.message ?: "Planning failed" }
+        } else { aiStatus = "Project changed; generate a new plan" }
+        busy = false
+       }
+      }) { Text("Generate AI plan") }
+      if (aiStatus.isNotBlank()) Text(aiStatus)
+      plan?.let { draft ->
+       Text(draft.summary)
+       draft.suggestions.forEach { Text("• " + it) }
+       if (draft.captionDraft.isNotBlank()) Text("Title draft: " + draft.captionDraft)
+       Button(enabled = !busy, onClick = {
+        if (draft.captionDraft.isNotBlank()) {
+         captionText = draft.captionDraft
+         startText = "0"
+         endText = (minOf(duration, 3000L) / 1000.0).toString()
+        }
+        plan = null
+        aiStatus = "Approved. Review the title in Manual Editor; add it before export."
+        screen = "Manual Editor"
+       }) { Text("Approve and open editor") }
+       OutlinedButton(onClick = { plan = null; aiStatus = "Plan discarded" }) { Text("Discard") }
+      }
+     }
      if (screen == "Manual Editor" && duration > 0) {
       Timeline(duration, clips) { clips = it; result = null }
 Text("Text / नेपाली Subtitle", style = MaterialTheme.typography.titleMedium)
